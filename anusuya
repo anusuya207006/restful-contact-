@@ -1,0 +1,133 @@
+app.js (full single-file code)
+//1️-Import modules
+const express = require('express');
+const mongoose = require('mongoose');
+const path = require('path');
+const bodyParser = require('body-parser');
+
+// 2 Create Express app
+const app = express();
+const PORT = 5000;
+
+// 3 Middleware
+app.use(bodyParser.json());
+app.use(express.static(path.join(__dirname))); // serve index.html
+
+// 4 MongoDB connection
+mongoose.connect('mongodb://localhost:27017/contactdb') // change if using Atlas
+  .then(() => console.log('✅ MongoDB connected'))
+  .catch(err => console.error(err));
+
+// 5 Contact model
+const contactSchema = new mongoose.Schema({
+  name: String,
+  email: String,
+  phone: String
+}, { timestamps: true });
+
+const Contact = mongoose.model('Contact', contactSchema);
+
+// 6 API routes
+
+// Get all contacts
+app.get('/api/contacts', async (req, res) => {
+  try {
+    const contacts = await Contact.find();
+    res.json(contacts);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Add new contact
+app.post('/api/contacts', async (req, res) => {
+  try {
+    const contact = new Contact(req.body);
+    const saved = await contact.save();
+    res.status(201).json(saved);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// 7 Serve HTML page
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+// 8 Start server
+app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+index.html (place in the same folder as app.js)
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Contact Management</title>
+  <style>
+    body { font-family: Arial; padding: 20px; }
+    input, button { padding: 5px; margin: 5px 0; }
+    #contacts { margin-top: 20px; }
+    .contact { border: 1px solid #ccc; padding: 10px; margin-bottom: 5px; }
+  </style>
+</head>
+<body>
+  <h2>Add New Contact</h2>
+  <input type="text" id="name" placeholder="Name" /><br/>
+  <input type="email" id="email" placeholder="Email" /><br/>
+  <input type="text" id="phone" placeholder="Phone" /><br/>
+  <button onclick="addContact()">Add Contact</button>
+
+  <h2>Contact List</h2>
+  <div id="contacts"></div>
+
+  <script>
+    const apiUrl = "/api/contacts";
+
+    async function loadContacts() {
+      const res = await fetch(apiUrl);
+      const data = await res.json();
+      const container = document.getElementById("contacts");
+      container.innerHTML = "";
+      if (data.length === 0) {
+        container.innerHTML = "<i>No contacts yet.</i>";
+        return;
+      }
+      data.forEach(contact => {
+        const div = document.createElement("div");
+        div.className = "contact";
+        div.innerHTML = `<strong>${contact.name}</strong><br/>
+                         Email: ${contact.email}<br/>
+                         Phone: ${contact.phone}`;
+        container.appendChild(div);
+      });
+    }
+
+    async function addContact() {
+      const name = document.getElementById("name").value;
+      const email = document.getElementById("email").value;
+      const phone = document.getElementById("phone").value;
+
+      if (!name || !email || !phone) {
+        alert("Please fill all fields");
+        return;
+      }
+
+      const res = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, phone })
+      });
+
+      if (res.ok) {
+        document.getElementById("name").value = "";
+        document.getElementById("email").value = "";
+        document.getElementById("phone").value = "";
+        loadContacts();
+      } else {
+        alert("Failed to add contact");
+      }
+    }
+
+    loadContacts();
+  </script>
+</body>
+</html>
